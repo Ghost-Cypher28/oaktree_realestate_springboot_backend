@@ -26,4 +26,16 @@ public interface CityRepository extends JpaRepository<City, Long> {
 
     @Query("select c from City c where lower(c.name) like lower(concat('%', :q, '%')) order by c.name asc")
     List<City> search(@Param("q") String query);
+
+    long countByStateId(Long stateId);
+
+    long countByCountryId(Long countryId);
+
+    boolean existsBySlug(String slug);
+
+    boolean existsBySlugAndIdNot(String slug, Long id);
+
+    boolean existsByNameIgnoreCaseAndStateId(String name, Long stateId);
+
+    boolean existsByNameIgnoreCaseAndStateIdAndIdNot(String name, Long stateId, Long id);
 }

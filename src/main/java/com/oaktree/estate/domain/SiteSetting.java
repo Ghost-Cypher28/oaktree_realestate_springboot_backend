@@ -10,7 +10,7 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class SiteSetting {
+public class SiteSetting extends AuditableEntity {
 
     @Id
     @Column(name = "setting_key", length = 100)

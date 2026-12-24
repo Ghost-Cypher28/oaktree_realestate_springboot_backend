@@ -39,6 +39,8 @@ public record PropertyDetailDto(
         List<FeatureDto> features,
         List<ReviewDto> reviews,
         String createdAt,
-        String updatedAt
+        String updatedAt,
+        String createdBy,
+        String updatedBy
 ) {
 }

@@ -68,8 +68,9 @@ public class SecurityConfig {
                                 "/api/pages/**"
                         ).permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/account/**", "/api/auth/me").authenticated()
+                        .requestMatchers("/api/account/**", "/api/auth/me", "/api/media/**").authenticated()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

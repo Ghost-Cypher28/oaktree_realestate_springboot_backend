@@ -1,6 +1,7 @@
 package com.oaktree.estate.service;
 
 import com.oaktree.estate.common.ApiException;
+import com.oaktree.estate.common.AuditContext;
 import com.oaktree.estate.common.SlugUtils;
 import com.oaktree.estate.domain.*;
 import com.oaktree.estate.dto.*;
@@ -13,6 +14,7 @@ import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +23,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -37,9 +40,12 @@ public class PropertyService {
     private final CategoryRepository categoryRepository;
     private final PropertyTypeRepository typeRepository;
     private final CityRepository cityRepository;
+    private final StateRepository stateRepository;
+    private final CountryRepository countryRepository;
     private final FeatureRepository featureRepository;
     private final ReviewRepository reviewRepository;
     private final ConsultationRepository consultationRepository;
+    private final ActivityLogService activityLogService;
     private final DtoMapper mapper;
 
     public PropertyService(PropertyRepository propertyRepository,
@@ -47,18 +53,24 @@ public class PropertyService {
                            CategoryRepository categoryRepository,
                            PropertyTypeRepository typeRepository,
                            CityRepository cityRepository,
+                           StateRepository stateRepository,
+                           CountryRepository countryRepository,
                            FeatureRepository featureRepository,
                            ReviewRepository reviewRepository,
                            ConsultationRepository consultationRepository,
+                           ActivityLogService activityLogService,
                            DtoMapper mapper) {
         this.propertyRepository = propertyRepository;
         this.accountRepository = accountRepository;
         this.categoryRepository = categoryRepository;
         this.typeRepository = typeRepository;
         this.cityRepository = cityRepository;
+        this.stateRepository = stateRepository;
+        this.countryRepository = countryRepository;
         this.featureRepository = featureRepository;
         this.reviewRepository = reviewRepository;
         this.consultationRepository = consultationRepository;
+        this.activityLogService = activityLogService;
         this.mapper = mapper;
     }
 
@@ -114,6 +126,17 @@ public class PropertyService {
                 predicates.add(cb.or(
                         cb.equal(cb.lower(cb.coalesce(stateJoin.<String>get("abbreviation"), "")), state),
                         cb.equal(cb.lower(cb.coalesce(stateJoin.<String>get("name"), "")), state)
+                ));
+            }
+            if (hasText(f.country())) {
+                String country = f.country().trim().toLowerCase(Locale.ROOT);
+                Join<Property, Country> countryJoin = root.join("country", JoinType.LEFT);
+                Join<State, Country> stateCountryJoin = stateJoin.join("country", JoinType.LEFT);
+                predicates.add(cb.or(
+                        cb.equal(cb.lower(cb.coalesce(countryJoin.<String>get("code"), "")), country),
+                        cb.equal(cb.lower(cb.coalesce(countryJoin.<String>get("name"), "")), country),
+                        cb.equal(cb.lower(cb.coalesce(stateCountryJoin.<String>get("code"), "")), country),
+                        cb.equal(cb.lower(cb.coalesce(stateCountryJoin.<String>get("name"), "")), country)
                 ));
             }
             if (f.minPrice() != null) {
@@ -242,6 +265,32 @@ public class PropertyService {
                 .orElseThrow(() -> ApiException.badRequest("Selected city was not found."));
     }
 
+    private State resolveState(PropertyRequest req, City city) {
+        State cityState = city.getState();
+        if (req.stateId() != null) {
+            State requested = stateRepository.findById(req.stateId())
+                    .orElseThrow(() -> ApiException.badRequest("Selected state was not found."));
+            if (cityState != null && !cityState.getId().equals(requested.getId())) {
+                throw ApiException.badRequest("Selected city does not belong to the selected state.");
+            }
+            return requested;
+        }
+        return cityState;
+    }
+
+    private Country resolveCountry(PropertyRequest req, City city, State state) {
+        Country base = state != null && state.getCountry() != null ? state.getCountry() : city.getCountry();
+        if (req.countryId() != null) {
+            Country requested = countryRepository.findById(req.countryId())
+                    .orElseThrow(() -> ApiException.badRequest("Selected country was not found."));
+            if (base != null && !base.getId().equals(requested.getId())) {
+                throw ApiException.badRequest("Selected location does not belong to the selected country.");
+            }
+            return requested;
+        }
+        return base;
+    }
+
     private String normalizePeriod(String period, String typeCode, boolean applyRentDefault) {
         if (hasText(period)) {
             String normalized = period.trim().toLowerCase(Locale.ROOT);
@@ -305,11 +354,15 @@ public class PropertyService {
         property.setCategory(category);
         property.setType(type);
         property.setCity(city);
+        State state = resolveState(req, city);
+        Country country = resolveCountry(req, city, state);
+        property.setState(state);
+        property.setCountry(country);
         String location = city.getName();
-        if (city.getState() != null && hasText(city.getState().getAbbreviation())) {
-            location = location + ", " + city.getState().getAbbreviation();
-        } else if (city.getState() != null) {
-            location = location + ", " + city.getState().getName();
+        if (state != null && hasText(state.getAbbreviation())) {
+            location = location + ", " + state.getAbbreviation();
+        } else if (state != null && hasText(state.getName())) {
+            location = location + ", " + state.getName();
         }
         property.setLocation(location);
         property.setAddress(req.address().trim());
@@ -358,6 +411,7 @@ public class PropertyService {
                 throw ApiException.badRequest("You don't have enough listing credits. Choose a package to add more.");
             }
             account.setCredits(account.getCredits() - 1);
+            AuditContext.touch(account);
             accountRepository.save(account);
         }
 
@@ -375,8 +429,6 @@ public class PropertyService {
                 .rating(BigDecimal.ZERO)
                 .reviewCount(0)
                 .viewCount(0)
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
                 .build();
         applyRequest(property, req, category, type, city, true);
         return mapper.card(propertyRepository.save(property));
@@ -412,7 +464,7 @@ public class PropertyService {
                 property.setPublished(req.published());
             }
         }
-        property.setUpdatedAt(LocalDateTime.now());
+        AuditContext.touch(property);
         return mapper.card(propertyRepository.save(property));
     }
 
@@ -428,6 +480,7 @@ public class PropertyService {
         reviewRepository.deleteAll(reviewRepository.findByPropertyIdOrderByCreatedAtDesc(id));
         consultationRepository.deleteByPropertyId(id);
         propertyRepository.delete(property);
+        activityLogService.log("property.deleted", "Deleted property #" + id + " (" + property.getName() + ").");
     }
 
     @Transactional(readOnly = true)
@@ -476,7 +529,6 @@ public class PropertyService {
                 .location(req.location())
                 .cleanliness(req.cleanliness())
                 .content(req.content().trim())
-                .createdAt(LocalDateTime.now())
                 .build();
         Review saved = reviewRepository.save(review);
 
@@ -491,15 +543,50 @@ public class PropertyService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<PropertyCardDto> allForAdmin(String moderation, int page, int perPage) {
+    public PageResponse<PropertyCardDto> allForAdmin(String moderation, String keyword, String sort, int page, int perPage) {
         int normalizedPage = Math.max(1, page);
         int normalizedPerPage = Math.min(48, Math.max(1, perPage));
-        PageRequest pageable = PageRequest.of(normalizedPage - 1, normalizedPerPage);
-        Page<Property> result = (hasText(moderation) && !"all".equalsIgnoreCase(moderation.trim()))
-                ? propertyRepository.findByModeration(moderation.trim().toLowerCase(Locale.ROOT), pageable)
-                : propertyRepository.findAll(pageable);
-        return PageResponse.of(result.getContent().stream().map(mapper::card).toList(),
-                normalizedPage, normalizedPerPage, result.getTotalElements());
+        List<PropertyCardDto> cards = propertyRepository.findAll(Sort.by(Sort.Direction.DESC, "createdAt"))
+                .stream().map(mapper::card).toList();
+
+        String moderationFilter = hasText(moderation) ? moderation.trim().toLowerCase(Locale.ROOT) : "all";
+        if (!"all".equals(moderationFilter)) {
+            cards = cards.stream()
+                    .filter(card -> moderationFilter.equals(card.moderation()))
+                    .toList();
+        }
+        if (hasText(keyword)) {
+            String needle = keyword.trim().toLowerCase(Locale.ROOT);
+            cards = cards.stream()
+                    .filter(card -> containsIgnoreCase(card.name(), needle)
+                            || containsIgnoreCase(card.address(), needle)
+                            || containsIgnoreCase(card.cityName(), needle)
+                            || containsIgnoreCase(card.categoryName(), needle)
+                            || containsIgnoreCase(card.stateAbbreviation(), needle)
+                            || containsIgnoreCase(card.authorName(), needle)
+                            || containsIgnoreCase(card.slug(), needle)
+                            || ("#" + card.id()).equals(needle))
+                    .toList();
+        }
+
+        String sortKey = hasText(sort) ? sort.trim().toLowerCase(Locale.ROOT) : "latest";
+        Comparator<PropertyCardDto> comparator = switch (sortKey) {
+            case "oldest" -> Comparator.comparing(PropertyCardDto::createdAt, Comparator.nullsLast(Comparator.naturalOrder()));
+            case "price_asc" -> Comparator.comparing(PropertyCardDto::price, Comparator.nullsLast(Comparator.naturalOrder()));
+            case "price_desc" -> Comparator.comparing(PropertyCardDto::price, Comparator.nullsLast(Comparator.reverseOrder()));
+            case "name_asc" -> Comparator.comparing(PropertyCardDto::name, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER));
+            default -> Comparator.comparing(PropertyCardDto::createdAt, Comparator.nullsLast(Comparator.reverseOrder()));
+        };
+        List<PropertyCardDto> sorted = cards.stream().sorted(comparator).toList();
+
+        long total = sorted.size();
+        int from = Math.min(sorted.size(), (normalizedPage - 1) * normalizedPerPage);
+        int to = Math.min(sorted.size(), from + normalizedPerPage);
+        return PageResponse.of(sorted.subList(from, to), normalizedPage, normalizedPerPage, total);
+    }
+
+    private static boolean containsIgnoreCase(String value, String lowerNeedle) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(lowerNeedle);
     }
 
     @Transactional
@@ -513,7 +600,7 @@ public class PropertyService {
         if (req.published() != null) {
             property.setPublished(req.published());
         }
-        property.setUpdatedAt(LocalDateTime.now());
+        AuditContext.touch(property);
         return mapper.card(propertyRepository.save(property));
     }
 }

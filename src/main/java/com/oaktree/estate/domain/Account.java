@@ -15,7 +15,7 @@ import java.util.Set;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Account {
+public class Account extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -56,9 +56,6 @@ public class Account {
     @Column(name = "role")
     @Builder.Default
     private Set<String> roles = new HashSet<>();
-
-    @Builder.Default
-    private LocalDateTime createdAt = LocalDateTime.now();
 
     @Transient
     public String getName() {

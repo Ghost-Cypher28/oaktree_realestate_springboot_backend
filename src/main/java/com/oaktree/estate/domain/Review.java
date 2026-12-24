@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Review {
+public class Review extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -37,7 +37,4 @@ public class Review {
 
     @Lob
     private String content;
-
-    @Builder.Default
-    private LocalDateTime createdAt = LocalDateTime.now();
 }

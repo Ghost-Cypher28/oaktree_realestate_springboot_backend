@@ -41,13 +41,20 @@ public class DtoMapper {
                 city.getName(),
                 city.getSlug(),
                 city.getImageUrl(),
+                state != null ? state.getId() : null,
                 state != null ? state.getName() : null,
                 state != null ? state.getAbbreviation() : null,
+                country != null ? country.getId() : null,
                 country != null ? country.getName() : null,
+                country != null ? country.getCode() : null,
                 city.getLatitude(),
                 city.getLongitude(),
                 count,
-                city.isFeatured()
+                city.isFeatured(),
+                fmt(city.getCreatedAt()),
+                fmt(city.getUpdatedAt()),
+                city.getCreatedBy(),
+                city.getUpdatedBy()
         );
     }
 
@@ -91,7 +98,10 @@ public class DtoMapper {
     public PropertyCardDto card(Property p) {
         List<String> images = p.getImages() == null ? List.of() : new ArrayList<>(p.getImages());
         City city = p.getCity();
-        State state = city != null ? city.getState() : null;
+        State state = p.getState() != null ? p.getState() : (city != null ? city.getState() : null);
+        Country country = p.getCountry() != null ? p.getCountry()
+                : (city != null && city.getCountry() != null ? city.getCountry()
+                : (state != null ? state.getCountry() : null));
         Category category = p.getCategory();
         PropertyType type = p.getType();
         Account author = p.getAuthor();
@@ -113,8 +123,12 @@ public class DtoMapper {
                 type != null ? type.getId() : null,
                 city != null ? city.getName() : null,
                 city != null ? city.getSlug() : null,
+                state != null ? state.getId() : null,
                 state != null ? state.getName() : null,
                 state != null ? state.getAbbreviation() : null,
+                country != null ? country.getId() : null,
+                country != null ? country.getName() : null,
+                country != null ? country.getCode() : null,
                 p.getAddress(),
                 p.getBedrooms(),
                 p.getBathrooms(),
@@ -131,7 +145,11 @@ public class DtoMapper {
                 author != null ? author.getName() : null,
                 author != null ? author.getUsername() : null,
                 author != null ? author.getAvatarUrl() : null,
-                fmt(p.getCreatedAt())
+                author != null ? author.getEmail() : null,
+                fmt(p.getCreatedAt()),
+                fmt(p.getUpdatedAt()),
+                p.getCreatedBy(),
+                p.getUpdatedBy()
         );
     }
 
@@ -184,7 +202,9 @@ public class DtoMapper {
                 features,
                 reviews,
                 fmt(p.getCreatedAt()),
-                fmt(p.getUpdatedAt())
+                fmt(p.getUpdatedAt()),
+                p.getCreatedBy(),
+                p.getUpdatedBy()
         );
     }
 

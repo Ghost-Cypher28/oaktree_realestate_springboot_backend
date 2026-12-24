@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class ContactMessage {
+public class ContactMessage extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -32,7 +32,4 @@ public class ContactMessage {
 
     @Builder.Default
     private String status = "new";
-
-    @Builder.Default
-    private LocalDateTime createdAt = LocalDateTime.now();
 }

@@ -67,7 +67,6 @@ public class AuthService {
                 .credits(WELCOME_CREDITS)
                 .featured(false)
                 .enabled(true)
-                .createdAt(LocalDateTime.now())
                 .build();
         Account saved = accountRepository.save(account);
         String token = jwtService.generateToken(saved.getId(), saved.getEmail(), saved.getRoles());

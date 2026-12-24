@@ -1,5 +1,6 @@
 package com.oaktree.estate.config;
 
+import com.oaktree.estate.common.AuditContext;
 import com.oaktree.estate.domain.*;
 import com.oaktree.estate.repository.*;
 import com.oaktree.estate.service.SettingsService;
@@ -7,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,13 +37,20 @@ public class DataSeeder implements CommandLineRunner {
     private final PostCategoryRepository postCategoryRepository;
     private final PostRepository postRepository;
     private final PageRepository pageRepository;
+    private final MediaFolderRepository mediaFolderRepository;
     private final PropertyRepository propertyRepository;
     private final ReviewRepository reviewRepository;
+    private final MediaFileRepository mediaFileRepository;
+    private final ConsultationRepository consultationRepository;
+    private final ContactMessageRepository contactMessageRepository;
+    private final NewsletterSubscriberRepository newsletterSubscriberRepository;
+    private final TransactionRepository transactionRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Override
     @Transactional
     public void run(String... args) {
+        ensureDefaults();
         if (accountRepository.count() > 0) {
             log.info("OakTree Estates seed data already present — skipping seeder.");
             return;
@@ -67,6 +76,104 @@ public class DataSeeder implements CommandLineRunner {
 
         log.info("Seed complete: {} properties, {} accounts, {} posts.",
                 propertyRepository.count(), accountRepository.count(), postRepository.count());
+    }
+
+    private void ensureDefaults() {
+        if (mediaFolderRepository.count() == 0) {
+            List<String> folders = List.of("Properties", "Accounts", "News", "Banners", "Documents", "Testimonials", "General");
+            for (String name : folders) {
+                mediaFolderRepository.save(MediaFolder.builder()
+                        .name(name)
+                        .slug(com.oaktree.estate.common.SlugUtils.slugify(name))
+                        .build());
+            }
+            log.info("Seeded {} default media folders.", folders.size());
+        }
+        for (Page page : pageRepository.findAll()) {
+            boolean dirty = false;
+            if (page.getTemplate() == null || page.getTemplate().isBlank()) {
+                page.setTemplate("Default");
+                dirty = true;
+            }
+            if (page.getCreatedAt() == null) {
+                page.setCreatedAt(LocalDateTime.now());
+                dirty = true;
+            }
+            if (dirty) {
+                pageRepository.save(page);
+            }
+        }
+        backfillPropertyLocations();
+        backfillAudit(siteSettingRepository);
+        backfillAudit(countryRepository);
+        backfillAudit(stateRepository);
+        backfillAudit(cityRepository);
+        backfillAudit(typeRepository);
+        backfillAudit(categoryRepository);
+        backfillAudit(featureRepository);
+        backfillAudit(accountRepository);
+        backfillAudit(packageRepository);
+        backfillAudit(testimonialRepository);
+        backfillAudit(postCategoryRepository);
+        backfillAudit(postRepository);
+        backfillAudit(pageRepository);
+        backfillAudit(mediaFolderRepository);
+        backfillAudit(mediaFileRepository);
+        backfillAudit(propertyRepository);
+        backfillAudit(reviewRepository);
+        backfillAudit(consultationRepository);
+        backfillAudit(contactMessageRepository);
+        backfillAudit(newsletterSubscriberRepository);
+        backfillAudit(transactionRepository);
+    }
+
+    private void backfillPropertyLocations() {
+        for (Property property : propertyRepository.findAll()) {
+            City city = property.getCity();
+            if (city == null) {
+                continue;
+            }
+            boolean dirty = false;
+            if (property.getState() == null && city.getState() != null) {
+                property.setState(city.getState());
+                dirty = true;
+            }
+            Country country = city.getCountry() != null ? city.getCountry()
+                    : (city.getState() != null ? city.getState().getCountry() : null);
+            if (property.getCountry() == null && country != null) {
+                property.setCountry(country);
+                dirty = true;
+            }
+            if (dirty) {
+                propertyRepository.save(property);
+            }
+        }
+    }
+
+    private <T extends AuditableEntity> void backfillAudit(JpaRepository<T, ?> repository) {
+        LocalDateTime now = LocalDateTime.now();
+        for (T entity : repository.findAll()) {
+            boolean dirty = false;
+            if (entity.getCreatedAt() == null) {
+                entity.setCreatedAt(now);
+                dirty = true;
+            }
+            if (entity.getCreatedBy() == null || entity.getCreatedBy().isBlank()) {
+                entity.setCreatedBy(AuditContext.SYSTEM);
+                dirty = true;
+            }
+            if (entity.getUpdatedAt() == null) {
+                entity.setUpdatedAt(entity.getCreatedAt());
+                dirty = true;
+            }
+            if (entity.getUpdatedBy() == null || entity.getUpdatedBy().isBlank()) {
+                entity.setUpdatedBy(entity.getCreatedBy());
+                dirty = true;
+            }
+            if (dirty) {
+                repository.save(entity);
+            }
+        }
     }
 
     private void seedSettings() {
@@ -172,14 +279,15 @@ public class DataSeeder implements CommandLineRunner {
     private Account createAccount(String first, String last, String username, String email, String rawPassword,
                                   String phone, String avatar, String description, boolean featured,
                                   int credits, String... roles) {
-        return accountRepository.save(Account.builder()
+        Account account = Account.builder()
                 .firstName(first).lastName(last).username(username).email(email)
                 .password(passwordEncoder.encode(rawPassword)).phone(phone)
                 .avatarUrl(avatar).description(description)
                 .featured(featured).credits(credits).enabled(true)
                 .roles(new LinkedHashSet<>(Arrays.asList(roles)))
-                .createdAt(LocalDateTime.now().minusDays(240))
-                .build());
+                .build();
+        account.setCreatedAt(LocalDateTime.now().minusDays(240));
+        return accountRepository.save(account);
     }
 
     private Account seedAdmin() {
@@ -376,10 +484,12 @@ public class DataSeeder implements CommandLineRunner {
     private void post(String title, String slug, String description, String categorySlug, String image,
                       boolean featured, int daysAgo, Account author, String content) {
         PostCategory category = postCategoryRepository.findBySlug(categorySlug).orElseThrow();
-        postRepository.save(Post.builder()
+        Post post = Post.builder()
                 .title(title).slug(slug).description(description).content(content)
                 .category(category).imageUrl(image).featured(featured).published(true)
-                .author(author).createdAt(LocalDateTime.now().minusDays(daysAgo)).build());
+                .author(author).build();
+        post.setCreatedAt(LocalDateTime.now().minusDays(daysAgo));
+        postRepository.save(post);
     }
 
     private void seedPages() {
@@ -561,13 +671,16 @@ public class DataSeeder implements CommandLineRunner {
                     .viewCount(40 + (index * 37) % 900)
                     .images(new ArrayList<>(seed.images()))
                     .city(city)
+                    .state(city.getState())
+                    .country(city.getCountry() != null ? city.getCountry()
+                            : (city.getState() != null ? city.getState().getCountry() : null))
                     .category(categories.get(seed.category()))
                     .type(types.get(seed.type()))
                     .author(agents.get(seed.agent()))
                     .features(new LinkedHashSet<>(seed.features().stream().map(features::get).filter(Objects::nonNull).toList()))
-                    .createdAt(now.minusDays(index))
-                    .updatedAt(now.minusDays(index))
                     .build();
+            property.setCreatedAt(now.minusDays(index));
+            property.setUpdatedAt(now.minusDays(index));
             propertyRepository.save(property);
             index++;
         }
@@ -614,7 +727,7 @@ public class DataSeeder implements CommandLineRunner {
                 String content = star == 5
                         ? high[(index + j) % high.length]
                         : good[(index + j) % good.length];
-                reviewRepository.save(Review.builder()
+                Review review = Review.builder()
                         .account(reviewer)
                         .property(property)
                         .star(star)
@@ -623,8 +736,9 @@ public class DataSeeder implements CommandLineRunner {
                         .location(star)
                         .cleanliness(star)
                         .content(content)
-                        .createdAt(LocalDateTime.now().minusDays(index * 2L + j + 1L))
-                        .build());
+                        .build();
+                review.setCreatedAt(LocalDateTime.now().minusDays(index * 2L + j + 1L));
+                reviewRepository.save(review);
             }
             index++;
         }
