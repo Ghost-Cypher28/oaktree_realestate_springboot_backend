@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class NewsletterSubscriber {
+public class NewsletterSubscriber extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -20,7 +20,4 @@ public class NewsletterSubscriber {
 
     @Column(unique = true, nullable = false)
     private String email;
-
-    @Builder.Default
-    private LocalDateTime createdAt = LocalDateTime.now();
 }

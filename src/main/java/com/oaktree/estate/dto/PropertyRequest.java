@@ -16,6 +16,8 @@ public record PropertyRequest(
         @Size(max = 10000) String space,
         @NotNull(message = "Category is required") Long categoryId,
         @NotNull(message = "Property type is required") Long typeId,
+        Long countryId,
+        Long stateId,
         @NotNull(message = "City is required") Long cityId,
         @NotBlank(message = "Address is required") String address,
         String location,

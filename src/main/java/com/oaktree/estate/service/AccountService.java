@@ -1,6 +1,7 @@
 package com.oaktree.estate.service;
 
 import com.oaktree.estate.common.ApiException;
+import com.oaktree.estate.common.AuditContext;
 import com.oaktree.estate.domain.Account;
 import com.oaktree.estate.domain.PackagePlan;
 import com.oaktree.estate.domain.Transaction;
@@ -86,6 +87,7 @@ public class AccountService {
         account.setDescription(req.description() == null || req.description().isBlank() ? null : req.description().trim());
         account.setAvatarUrl(safeAvatar(req.avatarUrl()));
         account.setDob(req.dob());
+        AuditContext.touch(account);
         Account saved = accountRepository.save(account);
         return mapper.account(saved, propertyRepository.countByAuthorId(saved.getId()));
     }
@@ -103,6 +105,7 @@ public class AccountService {
             throw ApiException.badRequest("Choose a new password that is different from the current one.");
         }
         account.setPassword(passwordEncoder.encode(req.newPassword()));
+        AuditContext.touch(account);
         accountRepository.save(account);
     }
 
@@ -113,6 +116,7 @@ public class AccountService {
                 .orElseThrow(() -> ApiException.notFound("Package not found."));
 
         account.setCredits(account.getCredits() + plan.getCredits());
+        AuditContext.touch(account);
         accountRepository.save(account);
 
         Transaction transaction = Transaction.builder()
@@ -121,7 +125,6 @@ public class AccountService {
                 .amount(plan.getPrice())
                 .credits(plan.getCredits())
                 .status("completed")
-                .createdAt(LocalDateTime.now())
                 .build();
         transactionRepository.save(transaction);
 

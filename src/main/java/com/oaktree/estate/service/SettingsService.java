@@ -1,12 +1,16 @@
 package com.oaktree.estate.service;
 
+import com.oaktree.estate.common.ApiException;
 import com.oaktree.estate.domain.SiteSetting;
 import com.oaktree.estate.dto.SiteSettingsDto;
 import com.oaktree.estate.repository.SiteSettingRepository;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 @Service
@@ -49,7 +53,47 @@ public class SettingsService {
         d.put("cta_title", "Ready to list your property?");
         d.put("cta_text", "Reach thousands of qualified buyers and renters. Post your first listing in minutes and manage everything from one dashboard.");
         d.put("cta_image", "/images/cta/cta-01.jpg");
+        // Email
+        d.put("mail_driver", "smtp");
+        d.put("mail_host", "smtp.mailtrap.io");
+        d.put("mail_port", "2525");
+        d.put("mail_username", "");
+        d.put("mail_password", "");
+        d.put("mail_encryption", "tls");
+        d.put("mail_from_address", "hello@oaktreeestate.com");
+        d.put("mail_from_name", "OakTree Estates");
+        // Languages
+        d.put("default_language", "en");
+        d.put("enabled_languages", "en,vi");
+        // Permalinks
+        d.put("permalink_property_prefix", "properties");
+        d.put("permalink_page_prefix", "pages");
+        d.put("permalink_blog_prefix", "news");
+        d.put("permalink_suffix", "");
+        // Social login
+        d.put("social_google_enabled", "false");
+        d.put("social_google_client_id", "");
+        d.put("social_google_client_secret", "");
+        d.put("social_facebook_enabled", "false");
+        d.put("social_facebook_app_id", "");
+        d.put("social_facebook_app_secret", "");
         return d;
+    }
+
+    private static String groupFor(String key) {
+        if (key.startsWith("mail_")) {
+            return "email";
+        }
+        if (key.startsWith("social_")) {
+            return "social";
+        }
+        if (key.startsWith("permalink_")) {
+            return "permalink";
+        }
+        if (key.equals("default_language") || key.equals("enabled_languages")) {
+            return "languages";
+        }
+        return "general";
     }
 
     @Transactional(readOnly = true)
@@ -64,6 +108,7 @@ public class SettingsService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "settings", key = "'site'")
     public SiteSettingsDto get() {
         Map<String, String> v = raw();
         return new SiteSettingsDto(
@@ -95,5 +140,34 @@ public class SettingsService {
                 v.get("cta_text"),
                 v.get("cta_image")
         );
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = "settings", allEntries = true)
+    public Map<String, String> update(Map<String, String> values) {
+        if (values == null || values.isEmpty()) {
+            return raw();
+        }
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            String key = entry.getKey() == null ? "" : entry.getKey().trim().toLowerCase(Locale.ROOT);
+            if (key.isEmpty()) {
+                continue;
+            }
+            if (!DEFAULTS.containsKey(key)) {
+                throw ApiException.badRequest("Unknown setting: " + key);
+            }
+            String value = entry.getValue() == null ? "" : entry.getValue();
+            if (value.length() > 4000) {
+                throw ApiException.badRequest("The value for " + key + " is too long.");
+            }
+            String group = groupFor(key);
+            SiteSetting setting = repository.findById(key)
+                    .orElseGet(() -> SiteSetting.builder().key(key).groupName(group).build());
+            setting.setValue(value);
+            setting.setGroupName(group);
+            com.oaktree.estate.common.AuditContext.touch(setting);
+            repository.save(setting);
+        }
+        return raw();
     }
 }

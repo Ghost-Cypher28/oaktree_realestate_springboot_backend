@@ -47,6 +47,12 @@ public interface PropertyRepository extends JpaRepository<Property, Long>, JpaSp
 
     long countByCityIdAndPublishedTrueAndModeration(Long cityId, String moderation);
 
+    long countByCityId(Long cityId);
+
+    long countByStateId(Long stateId);
+
+    long countByCountryId(Long countryId);
+
     long countByCategoryIdAndPublishedTrueAndModeration(Long categoryId, String moderation);
 
     long countByTypeIdAndPublishedTrueAndModeration(Long typeId, String moderation);

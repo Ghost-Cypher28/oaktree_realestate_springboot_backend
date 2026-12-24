@@ -21,8 +21,12 @@ public record PropertyCardDto(
         Long typeId,
         String cityName,
         String citySlug,
+        Long stateId,
         String stateName,
         String stateAbbreviation,
+        Long countryId,
+        String countryName,
+        String countryCode,
         String address,
         Integer bedrooms,
         Integer bathrooms,
@@ -39,6 +43,10 @@ public record PropertyCardDto(
         String authorName,
         String authorUsername,
         String authorAvatar,
-        String createdAt
+        String authorEmail,
+        String createdAt,
+        String updatedAt,
+        String createdBy,
+        String updatedBy
 ) {
 }

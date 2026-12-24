@@ -32,6 +32,7 @@ public class PropertyController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String city,
             @RequestParam(required = false) String state,
+            @RequestParam(required = false) String country,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
             @RequestParam(required = false) Integer bedrooms,
@@ -47,7 +48,7 @@ public class PropertyController {
             @RequestParam(required = false, defaultValue = "1") int page,
             @RequestParam(required = false, defaultValue = "9") int perPage
     ) {
-        PropertyFilter filter = new PropertyFilter(keyword, type, category, city, state,
+        PropertyFilter filter = new PropertyFilter(keyword, type, category, city, state, country,
                 minPrice, maxPrice, bedrooms, bathrooms, minSquare, maxSquare,
                 features, ids, featured, canInvest, author, sort, page, perPage);
         return propertyService.search(filter);

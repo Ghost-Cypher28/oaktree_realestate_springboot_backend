@@ -13,6 +13,7 @@ public class AccountPrincipal implements UserDetails {
 
     private final Long id;
     private final String email;
+    private final String actor;
     private final String password;
     private final boolean enabled;
     private final Set<String> roles;
@@ -20,6 +21,9 @@ public class AccountPrincipal implements UserDetails {
     public AccountPrincipal(Account account) {
         this.id = account.getId();
         this.email = account.getEmail();
+        this.actor = account.getUsername() == null || account.getUsername().isBlank()
+                ? account.getEmail()
+                : account.getUsername();
         this.password = account.getPassword();
         this.enabled = account.isEnabled();
         this.roles = account.getRoles();
@@ -27,6 +31,10 @@ public class AccountPrincipal implements UserDetails {
 
     public Long getId() {
         return id;
+    }
+
+    public String getActor() {
+        return actor;
     }
 
     public Set<String> getRoles() {

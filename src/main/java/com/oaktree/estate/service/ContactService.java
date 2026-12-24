@@ -48,7 +48,6 @@ public class ContactService {
                 .subject(req.subject() == null || req.subject().isBlank() ? "General enquiry" : req.subject().trim())
                 .content(req.content().trim())
                 .status("new")
-                .createdAt(LocalDateTime.now())
                 .build());
     }
 
@@ -69,7 +68,6 @@ public class ContactService {
                 .message(req.message().trim())
                 .property(property)
                 .agent(agent)
-                .createdAt(LocalDateTime.now())
                 .build());
     }
 
@@ -79,7 +77,6 @@ public class ContactService {
         if (!newsletterSubscriberRepository.existsByEmailIgnoreCase(email)) {
             newsletterSubscriberRepository.save(NewsletterSubscriber.builder()
                     .email(email)
-                    .createdAt(LocalDateTime.now())
                     .build());
         }
     }

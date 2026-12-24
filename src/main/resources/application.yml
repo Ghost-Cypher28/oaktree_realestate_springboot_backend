@@ -23,6 +23,10 @@ spring:
       path: /h2-console
   jackson:
     default-property-inclusion: non_null
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 100MB
 
 app:
   jwt:
@@ -30,6 +34,9 @@ app:
     expiration-ms: 604800000
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001}
+  upload-dir: ${UPLOAD_DIR:./uploads}
+  backup-dir: ${BACKUP_DIR:./backups}
+  api-base-url: ${API_BASE_URL:http://localhost:8080}
 
 logging:
   level:

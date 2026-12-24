@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Transaction {
+public class Transaction extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -32,7 +32,4 @@ public class Transaction {
 
     @Builder.Default
     private String status = "completed";
-
-    @Builder.Default
-    private LocalDateTime createdAt = LocalDateTime.now();
 }

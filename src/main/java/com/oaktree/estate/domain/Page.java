@@ -3,6 +3,8 @@ package com.oaktree.estate.domain;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "pages")
 @Getter
@@ -10,7 +12,7 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Page {
+public class Page extends AuditableEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -28,6 +30,9 @@ public class Page {
     private String content;
 
     private String imageUrl;
+
+    @Builder.Default
+    private String template = "Default";
 
     @Builder.Default
     private boolean published = true;

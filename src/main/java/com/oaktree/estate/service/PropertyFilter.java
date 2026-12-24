@@ -9,6 +9,7 @@ public record PropertyFilter(
         String category,
         String city,
         String state,
+        String country,
         BigDecimal minPrice,
         BigDecimal maxPrice,
         Integer bedrooms,
